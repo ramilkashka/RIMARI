@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --color-espresso-950: #24130A;
+  --color-espresso-900: #3B2113;
+  --color-espresso-800: #4A2B1A;
+  --color-espresso-700: #613C27;
+  --color-espresso-600: #7B5640;
+  --color-espresso-500: #96735C;
+  --color-cream-50: #FAF8F3;
+  --color-cream-100: #F6F2EA;
+  --color-cream-200: #EFE9DC;
+  --color-cream-300: #E5DEC9;
+  --color-cream-400: #D6CBB5;
+  --color-ivory-logo: #EAE7D1;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: #F6F2EA;
+    color: #2D1A10;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-serif);
+  }
+
+  :focus-visible {
+    outline: 2px solid #3B2113;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Custom range slider styling matching brown/beige palette */
+input[type="range"].rimari-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].rimari-range::-webkit-slider-runnable-track {
+  height: 2px;
+  background: #D6CBB5;
+}
+
+input[type="range"].rimari-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #3B2113;
+  border: 2px solid #F6F2EA;
+  box-shadow: 0 1px 3px rgba(36, 19, 10, 0.25);
+  margin-top: -7px;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].rimari-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type="range"].rimari-range::-moz-range-track {
+  height: 2px;
+  background: #D6CBB5;
+}
+
+input[type="range"].rimari-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #3B2113;
+  border: 2px solid #F6F2EA;
+  box-shadow: 0 1px 3px rgba(36, 19, 10, 0.25);
+}

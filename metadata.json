@@ -1,0 +1,6 @@
+{
+  "name": "RIMARI — Eau de Parfum",
+  "description": "Интернет-бутик нишевой парфюмерии RIMARI Eau de Parfum с подробным подбором ароматов и личным кабинетом.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
