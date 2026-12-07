@@ -71,7 +71,26 @@ export const Footer: React.FC<FooterProps> = ({
               {footer.boutiques.map((line, i) => (
                 <li key={i}>{line}</li>
               ))}
-              <li className="tabular-nums">{footer.phone}</li>
+              {footer.phone && (
+                <li className="tabular-nums">
+                  <a
+                    href={`tel:${footer.phone.replace(/[^\d+]/g, '')}`}
+                    className="hover:text-[#FAF8F3] transition-colors"
+                  >
+                    {footer.phone}
+                  </a>
+                </li>
+              )}
+              {footer.secondaryPhone && (
+                <li className="tabular-nums">
+                  <a
+                    href={`tel:${footer.secondaryPhone.replace(/[^\d+]/g, '')}`}
+                    className="hover:text-[#FAF8F3] transition-colors"
+                  >
+                    {footer.secondaryPhone}
+                  </a>
+                </li>
+              )}
             </ul>
           </div>
         </div>

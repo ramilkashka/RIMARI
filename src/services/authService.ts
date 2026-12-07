@@ -4,10 +4,11 @@ import {
   IMG_OUD_VELVET,
 } from '../data/perfumes';
 import {
+  GiftClaim,
+  GiftVialItem,
   OlfactoryPreferences,
   Order,
   OrderStatus,
-  ReferralPurchaseRecord,
   SavedAddress,
   UserProfile,
 } from '../types';
@@ -48,30 +49,6 @@ async function hashPassword(password: string): Promise<string> {
   return `fb-${(hash >>> 0).toString(16)}`;
 }
 
-const PROMO_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-function createCandidatePromoCode(): string {
-  let suffix = '';
-  for (let i = 0; i < 5; i++) {
-    suffix += PROMO_ALPHABET[Math.floor(Math.random() * PROMO_ALPHABET.length)];
-  }
-  return `RIMARI-${suffix}`;
-}
-
-function generateUniquePromoCode(existingUsers: StoredUserRecord[]): string {
-  const taken = new Set(
-    existingUsers
-      .map((u) => (u.profile.referralPromoCode || '').trim().toUpperCase())
-      .filter(Boolean)
-  );
-  taken.add('RIMARI10');
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const candidate = createCandidatePromoCode();
-    if (!taken.has(candidate)) return candidate;
-  }
-  return `RIMARI-${Date.now().toString(36).slice(-5).toUpperCase()}`;
-}
-
 function readUsers(): StoredUserRecord[] {
   try {
     const raw = localStorage.getItem(USERS_KEY);
@@ -90,15 +67,6 @@ function readUsers(): StoredUserRecord[] {
             ...nextProfile.preferences,
             preferredSillage: 'Умеренный',
           },
-        };
-        needsSave = true;
-      }
-      if (!nextProfile.referralPromoCode) {
-        nextProfile = {
-          ...nextProfile,
-          referralPromoCode: generateUniquePromoCode([...validParsed, ...normalized]),
-          referralEarnings: nextProfile.referralEarnings ?? 0,
-          referralCount: nextProfile.referralCount ?? 0,
         };
         needsSave = true;
       }
@@ -147,10 +115,7 @@ async function runEnsureDemoUserSeeded(): Promise<void> {
         phone: '+998 90 920-91-92',
         birthday: '1992-05-14',
         createdAt: '12 марта 2026',
-        bonusPoints: 150000,
-        referralPromoCode: generateUniquePromoCode(nextUsers),
-        referralEarnings: 0,
-        referralCount: 0,
+        giftClaims: [],
         wishlist: ['velours-doud', 'miele-dor'],
       preferences: {
         favoriteFamilies: ['Восточные', 'Древесные'],
@@ -195,7 +160,6 @@ async function runEnsureDemoUserSeeded(): Promise<void> {
           ],
           subtotal: 2150000,
           discount: 0,
-          bonusUsed: 0,
           shippingCost: 0,
           total: 2150000,
           deliveryMethod: 'Курьером до двери',
@@ -228,7 +192,6 @@ async function runEnsureDemoUserSeeded(): Promise<void> {
           ],
           subtotal: 2650000,
           discount: 265000,
-          bonusUsed: 0,
           shippingCost: 0,
           total: 2385000,
           deliveryMethod: 'Доставка по городу Ташкент',
@@ -267,10 +230,7 @@ async function runEnsureDemoUserSeeded(): Promise<void> {
         phone: '+998 90 920-91-92',
         birthday: '',
         createdAt: '1 января 2026',
-        bonusPoints: 0,
-        referralPromoCode: generateUniquePromoCode(filteredUsers),
-        referralEarnings: 0,
-        referralCount: 0,
+        giftClaims: [],
         wishlist: [],
         addresses: [],
         orders: [],
@@ -285,13 +245,9 @@ async function runEnsureDemoUserSeeded(): Promise<void> {
     changed = true;
   } else {
     const existingRec = filteredUsers[existingTargetAdminIdx];
-    const ensuredPromo =
-      existingRec.profile.referralPromoCode ||
-      generateUniquePromoCode(filteredUsers);
     if (
       existingRec.profile.role !== 'admin' ||
-      existingRec.passwordHash !== adminHash ||
-      !existingRec.profile.referralPromoCode
+      existingRec.passwordHash !== adminHash
     ) {
       filteredUsers[existingTargetAdminIdx] = {
         ...existingRec,
@@ -299,7 +255,6 @@ async function runEnsureDemoUserSeeded(): Promise<void> {
         profile: {
           ...existingRec.profile,
           role: 'admin',
-          referralPromoCode: ensuredPromo,
         },
       };
       changed = true;
@@ -362,10 +317,7 @@ export async function registerUser(params: {
     phone: '',
     birthday: '',
     createdAt: nowStr,
-    bonusPoints: 50000, // Приветственные бонусы
-    referralPromoCode: generateUniquePromoCode(users),
-    referralEarnings: 0,
-    referralCount: 0,
+    giftClaims: [],
     wishlist: params.guestWishlist ? Array.from(new Set(params.guestWishlist)) : [],
     addresses: [],
     orders: [],
@@ -454,33 +406,99 @@ export async function changeUserPassword(params: {
   return { ok: true };
 }
 
+export interface FlaconProgress {
+  totalBottles: number;
+  filledFlacons: number;
+  remainingToGift: number;
+  totalGiftsEarned: number;
+  totalGiftMl: number;
+  claimedGiftsCount: number;
+  unclaimedGiftsCount: number;
+}
+
+export function countPurchasedBottles(orders: Order[]): number {
+  return orders
+    .filter((o) => o.status !== 'Отменён')
+    .reduce(
+      (sum, o) => sum + o.items.reduce((itemSum, i) => itemSum + i.quantity, 0),
+      0
+    );
+}
+
+export function getFlaconProgress(
+  totalBottles: number,
+  orders: Order[] = [],
+  giftClaims: GiftClaim[] = []
+): FlaconProgress {
+  const safeTotal = Math.max(0, Math.floor(totalBottles));
+  const totalGiftsEarned = Math.floor(safeTotal / 6);
+  const remainder = safeTotal % 6;
+  const filledFlacons = safeTotal === 0 ? 0 : remainder === 0 ? 6 : remainder;
+  const remainingToGift = safeTotal === 0 ? 6 : remainder === 0 ? 0 : 6 - remainder;
+
+  const claimedInOrders = orders
+    .filter((o) => o.status !== 'Отменён' && (o.giftVialsChosen?.length || 0) >= 2)
+    .reduce((sum, o) => sum + Math.floor((o.giftVialsChosen?.length || 0) / 2), 0);
+  const claimedGiftsCount = claimedInOrders + giftClaims.length;
+  const unclaimedGiftsCount = Math.max(0, totalGiftsEarned - claimedGiftsCount);
+
+  return {
+    totalBottles: safeTotal,
+    filledFlacons,
+    remainingToGift,
+    totalGiftsEarned,
+    totalGiftMl: totalGiftsEarned * 20,
+    claimedGiftsCount,
+    unclaimedGiftsCount,
+  };
+}
+
 export function addOrderToUser(
   userId: string,
-  order: Order,
-  bonusUsed: number,
-  bonusEarned: number
+  order: Order
 ): UserProfile | null {
-  const orderWithPending: Order = {
-    ...order,
-    pendingBonus: bonusEarned,
-    bonusCredited: false,
-    referralRewardCredited: false,
-  };
   return updateUserProfile(userId, (profile) => ({
     ...profile,
-    bonusPoints: Math.max(0, profile.bonusPoints - bonusUsed),
-    orders: [orderWithPending, ...profile.orders],
+    orders: [order, ...profile.orders],
   }));
 }
 
-export function findUserByReferralPromoCode(code: string): UserProfile | null {
-  const normalized = code.trim().toUpperCase();
-  if (!normalized) return null;
-  const users = readUsers();
-  const match = users.find(
-    (u) => (u.profile.referralPromoCode || '').trim().toUpperCase() === normalized
-  );
-  return match ? match.profile : null;
+export function claimGiftForUser(
+  userId: string,
+  vials: [GiftVialItem, GiftVialItem]
+): UserProfile | null {
+  const nowStr = new Date().toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  const newClaim: GiftClaim = {
+    id: `gift-${Date.now().toString(36)}`,
+    createdAt: nowStr,
+    vials,
+    status: 'Ожидает отправки',
+  };
+  return updateUserProfile(userId, (profile) => ({
+    ...profile,
+    giftClaims: [newClaim, ...(profile.giftClaims || [])],
+  }));
+}
+
+export function toggleGiftClaimStatusAdmin(
+  userId: string,
+  claimId: string
+): void {
+  updateUserProfile(userId, (profile) => ({
+    ...profile,
+    giftClaims: (profile.giftClaims || []).map((c) =>
+      c.id === claimId
+        ? {
+            ...c,
+            status: c.status === 'Выдан' ? 'Ожидает отправки' : 'Выдан',
+          }
+        : c
+    ),
+  }));
 }
 
 export function saveUserAddress(
@@ -585,54 +603,6 @@ export function getAllOrdersForAdmin(): AdminOrderRow[] {
   return rows;
 }
 
-function applyReferralRewardOnDelivery(
-  users: StoredUserRecord[],
-  order: Order,
-  buyer: { id: string | null; name: string; email: string }
-): boolean {
-  const code = (order.referralPromoCodeUsed || '').trim().toUpperCase();
-  if (!code || order.referralRewardCredited) return false;
-
-  const ownerIdx = users.findIndex(
-    (u) => (u.profile.referralPromoCode || '').trim().toUpperCase() === code
-  );
-  if (ownerIdx === -1) return false;
-
-  const owner = users[ownerIdx].profile;
-  if (buyer.id && owner.id === buyer.id) return false;
-
-  const purchaseAmount = Math.max(
-    0,
-    order.subtotal - order.discount - order.bonusUsed
-  );
-  const reward = Math.round(purchaseAmount * 0.1);
-  if (reward <= 0) return false;
-
-  const newReferralRecord: ReferralPurchaseRecord = {
-    id: `ref-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    orderId: order.id,
-    buyerUserId: buyer.id,
-    buyerName: buyer.name,
-    buyerEmail: buyer.email,
-    orderDate: order.createdAt,
-    purchaseAmount,
-    rewardAmount: reward,
-    promoCode: code,
-  };
-
-  users[ownerIdx] = {
-    ...users[ownerIdx],
-    profile: {
-      ...owner,
-      bonusPoints: (owner.bonusPoints || 0) + reward,
-      referralEarnings: (owner.referralEarnings || 0) + reward,
-      referralCount: (owner.referralCount || 0) + 1,
-      referrals: [newReferralRecord, ...(owner.referrals || [])],
-    },
-  };
-  return true;
-}
-
 export function updateOrderStatusAdmin(
   orderId: string,
   status: OrderStatus
@@ -646,31 +616,13 @@ export function updateOrderStatusAdmin(
     if (orderIdx === -1) continue;
 
     const existingOrder = buyerRecord.profile.orders[orderIdx];
-    let nextOrder: Order = { ...existingOrder, status };
-    let nextBonusPoints = buyerRecord.profile.bonusPoints;
-
-    if (status === 'Доставлен') {
-      if (!existingOrder.bonusCredited && (existingOrder.pendingBonus || 0) > 0) {
-        nextBonusPoints += existingOrder.pendingBonus || 0;
-        nextOrder = { ...nextOrder, bonusCredited: true };
-      }
-      const referralApplied = applyReferralRewardOnDelivery(users, nextOrder, {
-        id: buyerRecord.profile.id,
-        name: buyerRecord.profile.name || existingOrder.recipientName,
-        email: buyerRecord.profile.email,
-      });
-      if (referralApplied) {
-        nextOrder = { ...nextOrder, referralRewardCredited: true };
-      }
-    }
-
+    const nextOrder: Order = { ...existingOrder, status };
     const nextOrders = [...buyerRecord.profile.orders];
     nextOrders[orderIdx] = nextOrder;
     users[uIdx] = {
       ...buyerRecord,
       profile: {
         ...buyerRecord.profile,
-        bonusPoints: nextBonusPoints,
         orders: nextOrders,
       },
     };
@@ -686,19 +638,7 @@ export function updateOrderStatusAdmin(
       const nextGuests = guestList.map((o) => {
         if (o.id !== orderId) return o;
         updatedGuests = true;
-        let nextOrder: Order = { ...o, status };
-        if (status === 'Доставлен') {
-          const referralApplied = applyReferralRewardOnDelivery(users, nextOrder, {
-            id: null,
-            name: o.recipientName || 'Гость',
-            email: 'Гостевой заказ',
-          });
-          if (referralApplied) {
-            updatedUsers = true;
-            nextOrder = { ...nextOrder, referralRewardCredited: true };
-          }
-        }
-        return nextOrder;
+        return { ...o, status };
       });
       if (updatedGuests) {
         localStorage.setItem(GUEST_ORDERS_KEY, JSON.stringify(nextGuests));

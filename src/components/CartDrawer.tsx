@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  Gift,
   Minus,
   Plus,
   ShoppingBag,
@@ -9,8 +10,18 @@ import {
   X,
 } from 'lucide-react';
 import { formatPriceRub } from '../data/perfumes';
-import { findUserByReferralPromoCode } from '../services/authService';
-import { CartItem, Order, Perfume, SiteContent, UserProfile, VolumeMl } from '../types';
+import { countPurchasedBottles } from '../services/authService';
+import {
+  CartItem,
+  GiftVialItem,
+  Order,
+  Perfume,
+  SiteContent,
+  UserProfile,
+  VolumeMl,
+} from '../types';
+import { FlaconRow } from './FlaconRow';
+import { GiftPickerModal } from './GiftPickerModal';
 import { SafeImage } from './SafeImage';
 
 interface CartDrawerProps {
@@ -22,12 +33,7 @@ interface CartDrawerProps {
   onClose: () => void;
   onUpdateQty: (perfumeId: string, volumeMl: VolumeMl, delta: number) => void;
   onRemoveItem: (perfumeId: string, volumeMl: VolumeMl) => void;
-  onPlaceOrder: (payload: {
-    order: Order;
-    bonusUsed: number;
-    bonusEarned: number;
-    referralPromoCodeUsed?: string;
-  }) => void;
+  onPlaceOrder: (payload: { order: Order }) => void;
   onOpenAuth: (mode: 'login' | 'register') => void;
   onOpenAccountOrders: () => void;
 }
@@ -48,10 +54,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [step, setStep] = useState<'cart' | 'checkout' | 'confirmed'>('cart');
   const [promoInput, setPromoInput] = useState('');
   const [promoApplied, setPromoApplied] = useState(false);
-  const [referralCodeApplied, setReferralCodeApplied] = useState<string | null>(null);
   const [promoMessage, setPromoMessage] = useState('');
   const [promoIsError, setPromoIsError] = useState(false);
-  const [useBonus, setUseBonus] = useState(false);
+  const [chosenGiftVials, setChosenGiftVials] = useState<GiftVialItem[]>([]);
+  const [giftPickerOpen, setGiftPickerOpen] = useState(false);
 
   // Checkout form state
   const [recipientName, setRecipientName] = useState('');
@@ -105,20 +111,43 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const promoDiscount = promoApplied
     ? Math.round(subtotal * (commerce.promoDiscountPercent / 100))
     : 0;
-  const maxBonusUsable = user
-    ? Math.min(user.bonusPoints, Math.max(0, subtotal - promoDiscount))
-    : 0;
-  const bonusUsed = useBonus && user ? maxBonusUsable : 0;
   const shippingCost =
     subtotal >= commerce.freeShippingThreshold
       ? 0
       : commerce.standardShippingCost;
-  const total = Math.max(0, subtotal - promoDiscount - bonusUsed + shippingCost);
-  const bonusEarned = Math.round(total * 0.05);
+  const total = Math.max(0, subtotal - promoDiscount + shippingCost);
   const remainingForFreeShipping = Math.max(
     0,
     commerce.freeShippingThreshold - subtotal
   );
+
+  const cartBottlesCount = enrichedItems.reduce(
+    (sum, item) => sum + item.quantity,
+    0
+  );
+  const prevTotalBottles = user ? countPurchasedBottles(user.orders) : 0;
+  const prevCycleCount = prevTotalBottles % 6;
+  const cycleSum = prevCycleCount + cartBottlesCount;
+  const giftsInOrder = Math.floor(cycleSum / 6);
+  const requiredGiftVialsCount = giftsInOrder * 2;
+  const giftMlInOrder = giftsInOrder * 20;
+  const cycleRemainder = cycleSum % 6;
+  const previewFilledFlacons =
+    cycleSum === 0 ? 0 : cycleRemainder === 0 ? 6 : cycleRemainder;
+  const remainingToGiftAfterOrder =
+    cycleRemainder === 0 ? (cycleSum === 0 ? 6 : 0) : 6 - cycleRemainder;
+
+  const formatVialWord = (n: number) => {
+    if (n === 1) return 'колба';
+    if (n >= 2 && n <= 4) return 'колбы';
+    return 'колб';
+  };
+
+  useEffect(() => {
+    if (chosenGiftVials.length > requiredGiftVialsCount) {
+      setChosenGiftVials((prev) => prev.slice(0, requiredGiftVialsCount));
+    }
+  }, [chosenGiftVials.length, requiredGiftVialsCount]);
 
   if (!isOpen) return null;
 
@@ -129,7 +158,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
     if (!entered) {
       setPromoApplied(false);
-      setReferralCodeApplied(null);
       setPromoIsError(false);
       setPromoMessage('');
       return;
@@ -137,7 +165,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
     if (expected && entered === expected) {
       setPromoApplied(true);
-      setReferralCodeApplied(null);
       setPromoIsError(false);
       setPromoMessage(
         `Промокод ${expected} применён (−${commerce.promoDiscountPercent}%).`
@@ -145,29 +172,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       return;
     }
 
-    const referralOwner = findUserByReferralPromoCode(entered);
-    if (referralOwner) {
-      if (user && referralOwner.id === user.id) {
-        setPromoApplied(false);
-        setReferralCodeApplied(null);
-        setPromoIsError(true);
-        setPromoMessage(
-          'Собственный персональный промокод нельзя применить к своему заказу.'
-        );
-        return;
-      }
-      const canonical = referralOwner.referralPromoCode || entered;
-      setPromoApplied(false);
-      setReferralCodeApplied(canonical);
-      setPromoIsError(false);
-      setPromoMessage(
-        `Промокод ${canonical} применён: после доставки владельцу начислится 10% от суммы покупки.`
-      );
-      return;
-    }
-
     setPromoApplied(false);
-    setReferralCodeApplied(null);
     setPromoIsError(true);
     setPromoMessage('Промокод не найден. Проверьте правильность ввода.');
   };
@@ -180,6 +185,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       month: 'long',
       year: 'numeric',
     });
+
+    const selectedGiftsForOrder =
+      requiredGiftVialsCount > 0 &&
+      chosenGiftVials.length === requiredGiftVialsCount
+        ? chosenGiftVials
+        : undefined;
 
     const newOrder: Order = {
       id: orderId,
@@ -195,7 +206,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       })),
       subtotal,
       discount: promoDiscount,
-      bonusUsed,
       shippingCost,
       total,
       deliveryMethod,
@@ -203,23 +213,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       shippingAddress: shippingAddress.trim(),
       recipientName: recipientName.trim(),
       recipientPhone: recipientPhone.trim(),
-      referralPromoCodeUsed: referralCodeApplied || undefined,
+      giftMlEarned: giftMlInOrder > 0 ? giftMlInOrder : undefined,
+      giftVialsChosen: selectedGiftsForOrder,
     };
 
     setConfirmedOrder(newOrder);
-    onPlaceOrder({
-      order: newOrder,
-      bonusUsed,
-      bonusEarned,
-      referralPromoCodeUsed: referralCodeApplied || undefined,
-    });
+    onPlaceOrder({ order: newOrder });
     setStep('confirmed');
     setPromoApplied(false);
-    setReferralCodeApplied(null);
     setPromoInput('');
     setPromoMessage('');
     setPromoIsError(false);
-    setUseBonus(false);
+    setChosenGiftVials([]);
   };
 
   return (
@@ -404,17 +409,46 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     </p>
                   )}
 
-                  {user && maxBonusUsable > 0 && (
-                    <label className="flex items-center justify-between gap-3 py-1 text-[13px] text-[#3B2113] cursor-pointer">
-                      <span>Списать с баланса ({formatPriceRub(maxBonusUsable)})</span>
-                      <input
-                        type="checkbox"
-                        checked={useBonus}
-                        onChange={(e) => setUseBonus(e.target.checked)}
-                        className="w-4 h-4 accent-[#3B2113]"
+                  {/* 6-Flacon Gift Progress */}
+                  <div className="p-3 bg-[#EFE9DC]/70 border border-[#E2D9C8] rounded-lg space-y-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <FlaconRow
+                        filledCount={previewFilledFlacons}
+                        variant="light"
+                        size="sm"
                       />
-                    </label>
-                  )}
+                    </div>
+                    <p className="text-[12px] text-[#3B2113] font-medium tabular-nums">
+                      {giftMlInOrder > 0
+                        ? `Подарок в этом заказе: ${giftMlInOrder} мл духов (${requiredGiftVialsCount} колбы по 10 мл на выбор)`
+                        : `После покупки закрасится ${previewFilledFlacons} из 6 · ещё ${remainingToGiftAfterOrder} ${formatVialWord(remainingToGiftAfterOrder)} до подарка 20 мл`}
+                    </p>
+
+                    {giftsInOrder > 0 && (
+                      <div className="pt-1 space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => setGiftPickerOpen(true)}
+                          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-[12px] font-medium bg-[#3B2113] text-[#FAF8F3] hover:bg-[#4E2E1C] rounded-md transition-colors cursor-pointer"
+                        >
+                          <Gift className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>
+                            {chosenGiftVials.length === requiredGiftVialsCount
+                              ? 'Изменить выбранные подарочные ароматы'
+                              : `Выбрать ${requiredGiftVialsCount} колбы по 10 мл в подарок`}
+                          </span>
+                        </button>
+                        {chosenGiftVials.length === requiredGiftVialsCount && (
+                          <p className="text-[12px] text-[#4E382B]">
+                            Подарок:{' '}
+                            {chosenGiftVials
+                              .map((v) => `${v.name} (10 мл)`)
+                              .join(' + ')}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
 
                   <div className="space-y-1.5 text-[13px] pt-2 border-t border-[#EAE2D2]">
                     <div className="flex justify-between text-[#6D5445]">
@@ -427,10 +461,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         <span className="tabular-nums">−{formatPriceRub(promoDiscount)}</span>
                       </div>
                     )}
-                    {bonusUsed > 0 && (
-                      <div className="flex justify-between text-[#3B2113]">
-                        <span>Списано бонусов</span>
-                        <span className="tabular-nums">−{formatPriceRub(bonusUsed)}</span>
+                    {giftMlInOrder > 0 && (
+                      <div className="flex justify-between text-[#3B2113] font-medium">
+                        <span>Подарок ({requiredGiftVialsCount} × 10 мл)</span>
+                        <span className="tabular-nums">+{giftMlInOrder} мл бесплатно</span>
                       </div>
                     )}
                     <div className="flex justify-between text-[#6D5445]">
@@ -467,7 +501,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             <div className="flex-1 overflow-y-auto p-6 space-y-5">
               {!user && (
                 <div className="p-4 bg-[#EFE9DC] border border-[#DFD5C3] rounded-lg text-[13px] text-[#4E382B] flex items-center justify-between gap-3">
-                  <span>Войдите, чтобы сохранить заказ в личном кабинете и получить бонусы.</span>
+                  <span>Войдите, чтобы сохранить заказ в профиле и копить колбы до подарка 20 мл.</span>
                   <button
                     type="button"
                     onClick={() => onOpenAuth('login')}
@@ -583,14 +617,34 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   {formatPriceRub(total)}
                 </span>
               </div>
-              {referralCodeApplied && (
-                <p className="text-[12px] text-[#3B2113]">
-                  Промокод {referralCodeApplied}: после доставки владельцу начислится 10% от покупки
-                </p>
+              {giftsInOrder > 0 && (
+                <div className="p-3 bg-[#EFE9DC] border border-[#DFD5C3] rounded-lg space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-[#3B2113]">
+                    <span>Подарок {giftMlInOrder} мл ({requiredGiftVialsCount} × 10 мл)</span>
+                    <button
+                      type="button"
+                      onClick={() => setGiftPickerOpen(true)}
+                      className="underline underline-offset-4 cursor-pointer"
+                    >
+                      {chosenGiftVials.length === requiredGiftVialsCount
+                        ? 'Изменить'
+                        : 'Выбрать ароматы'}
+                    </button>
+                  </div>
+                  {chosenGiftVials.length === requiredGiftVialsCount ? (
+                    <div className="text-[12px] text-[#4E382B]">
+                      {chosenGiftVials.map((v) => `${v.name} (10 мл)`).join(' + ')}
+                    </div>
+                  ) : (
+                    <div className="text-[12px] text-[#6D5445]">
+                      Нажмите «Выбрать ароматы», чтобы отметить {requiredGiftVialsCount} колбы по 10 мл (или выберите позже в профиле).
+                    </div>
+                  )}
+                </div>
               )}
-              {user && (
-                <p className="text-[12px] text-[#7A6050] tabular-nums">
-                  После доставки будет начислено +{formatPriceRub(bonusEarned)} бонусов
+              {giftsInOrder === 0 && (
+                <p className="text-[12px] text-[#5F4637] tabular-nums">
+                  После заказа будет заполнено {previewFilledFlacons} из 6 колб (ещё {remainingToGiftAfterOrder} до подарка 20 мл)
                 </p>
               )}
               <button
@@ -640,6 +694,24 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <span className="text-[#7A6050]">Оплата</span>
                   <span className="text-[#2D1A10]">{confirmedOrder.paymentMethod}</span>
                 </div>
+                {(confirmedOrder.giftMlEarned || 0) > 0 && (
+                  <div className="space-y-1 pt-1">
+                    <div className="flex justify-between text-[#3B2113] font-medium">
+                      <span>Подарок (6 колб)</span>
+                      <span className="tabular-nums">
+                        +{confirmedOrder.giftMlEarned} мл духов
+                      </span>
+                    </div>
+                    {confirmedOrder.giftVialsChosen &&
+                      confirmedOrder.giftVialsChosen.length > 0 && (
+                        <div className="text-[12px] text-[#5D4435] text-right">
+                          {confirmedOrder.giftVialsChosen
+                            .map((v) => `${v.name} (10 мл)`)
+                            .join(' + ')}
+                        </div>
+                      )}
+                  </div>
+                )}
                 <div className="flex justify-between pt-2 border-t border-[#EAE2D2] font-semibold text-[#2D1A10] text-[15px]">
                   <span>Итого</span>
                   <span className="tabular-nums">{formatPriceRub(confirmedOrder.total)}</span>
@@ -671,6 +743,20 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           </div>
         )}
       </div>
+
+      {giftPickerOpen && (
+        <GiftPickerModal
+          isOpen={giftPickerOpen}
+          perfumes={perfumes}
+          requiredVialsCount={Math.max(2, requiredGiftVialsCount)}
+          initialSelection={chosenGiftVials}
+          onClose={() => setGiftPickerOpen(false)}
+          onConfirm={(vials) => {
+            setChosenGiftVials(vials);
+            setGiftPickerOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -53,7 +53,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
       {
         title: '03. Персональный подбор',
         description:
-          'В личном кабинете вы можете сохранить любимые ольфакторные семейства и получать подборки новых лимитированных выпусков с бонусами за каждый заказ.',
+          'В личном кабинете вы можете сохранить любимые ольфакторные семейства, отслеживать заказы и копить покупки в программе 6 колб с подарком 20 мл (2 колбы по 10 мл на выбор).',
       },
     ],
   },
@@ -62,6 +62,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
       'Онлайн-магазин современной парфюмерии. Композиции ручной работы в архитектурных флаконах из тяжёлого стекла.',
     boutiques: ['Доставка по городу Ташкент · Ежедневно 10:00–21:00'],
     phone: '+998 90 920-91-92',
+    secondaryPhone: '+998 20 011-88-98',
     email: '',
     copyright: '© 2026 RIMARI Eau de Parfum. Все права защищены.',
     promoHint: '',
@@ -100,6 +101,10 @@ export function loadSiteContent(): SiteContent {
       footer: {
         ...DEFAULT_SITE_CONTENT.footer,
         ...(parsed.footer || {}),
+        secondaryPhone:
+          parsed.footer?.secondaryPhone !== undefined
+            ? parsed.footer.secondaryPhone
+            : DEFAULT_SITE_CONTENT.footer.secondaryPhone,
         description: (parsed.footer?.description ?? DEFAULT_SITE_CONTENT.footer.description).replace(
           'Онлайн-магазин современной нишевой парфюмерии.',
           'Онлайн-магазин современной парфюмерии.'

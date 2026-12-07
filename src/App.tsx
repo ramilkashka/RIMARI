@@ -291,18 +291,9 @@ export function App() {
     }
   };
 
-  const handlePlaceOrder = (payload: {
-    order: Order;
-    bonusUsed: number;
-    bonusEarned: number;
-  }) => {
+  const handlePlaceOrder = (payload: { order: Order }) => {
     if (user) {
-      const updated = addOrderToUser(
-        user.id,
-        payload.order,
-        payload.bonusUsed,
-        payload.bonusEarned
-      );
+      const updated = addOrderToUser(user.id, payload.order);
       if (updated) setUser(updated);
     } else {
       addGuestOrder(payload.order);

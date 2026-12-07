@@ -50,6 +50,11 @@ export const MobileSearchPanel: React.FC<MobileSearchPanelProps> = ({
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, onClose]);
 
+  const inStockPerfumes = useMemo(
+    () => perfumes.filter((p) => p.inStock && p.volumes.some((v) => v.inStock)),
+    [perfumes]
+  );
+
   const effectiveBrands = useMemo(() => {
     const merged: string[] = [];
     const seen = new Set<string>();
@@ -63,25 +68,25 @@ export const MobileSearchPanel: React.FC<MobileSearchPanelProps> = ({
       }
     };
     brands.forEach(addUnique);
-    perfumes.forEach((p) => addUnique(p.brand));
+    inStockPerfumes.forEach((p) => addUnique(p.brand));
     return merged;
-  }, [brands, perfumes]);
+  }, [brands, inStockPerfumes]);
 
   const brandCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    perfumes.forEach((p) => {
+    inStockPerfumes.forEach((p) => {
       const b = (p.brand || '').trim();
       if (!b) return;
       counts.set(b, (counts.get(b) || 0) + 1);
     });
     return counts;
-  }, [perfumes]);
+  }, [inStockPerfumes]);
 
   const trimmedQuery = searchQuery.trim().toLowerCase();
 
   const matchingPerfumes = useMemo(() => {
     if (!trimmedQuery) return [];
-    return perfumes.filter((p) => {
+    return inStockPerfumes.filter((p) => {
       const haystack = [
         p.name,
         p.brand || '',
@@ -97,7 +102,7 @@ export const MobileSearchPanel: React.FC<MobileSearchPanelProps> = ({
         .toLowerCase();
       return haystack.includes(trimmedQuery);
     });
-  }, [perfumes, trimmedQuery]);
+  }, [inStockPerfumes, trimmedQuery]);
 
   if (!isOpen) return null;
 

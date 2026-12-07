@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, Eye, EyeOff, Lock, Mail, User, X } from 'lucide-react';
 import {
-  DEMO_CREDENTIALS,
   loginUser,
   registerUser,
 } from '../services/authService';
@@ -74,13 +73,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const fillDemo = () => {
-    setMode('login');
-    setEmail(DEMO_CREDENTIALS.email);
-    setPassword(DEMO_CREDENTIALS.password);
-    setError('');
-  };
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#24130A]/65 backdrop-blur-[2px] p-4"
@@ -109,14 +101,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </h3>
             <p className="text-[14px] leading-[1.65] text-[#D8CEB8]">
               Сохраняйте избранные ароматы, отслеживайте заказы, управляйте адресами доставки
-              и получайте 50 000 сум приветственных бонусов после регистрации.
+              и заполняйте 6 коллекционных колб — каждые 6 купленных флаконов дарят 20 мл духов в подарок (2 колбы по 10 мл, любых духов на выбор).
             </p>
           </div>
 
           <div className="pt-6 border-t border-[#543422] text-[12px] text-[#C8BEA6] space-y-1">
             <div>Личные ольфакторные предпочтения</div>
             <div>История заказов и повтор в один клик</div>
-            <div>Накопительная система бонусов</div>
+            <div>6 колб: 20 мл духов в подарок (2 × 10 мл)</div>
           </div>
         </div>
 
@@ -172,7 +164,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <p className="text-[14px] text-[#6D5445] mb-6">
             {mode === 'login'
               ? 'Введите вашу электронную почту и пароль.'
-              : 'Зарегистрируйтесь по почте и паролю, чтобы получить 50 000 сум бонусами.'}
+              : 'Зарегистрируйтесь по почте и паролю, чтобы сохранять заказы и копить 6 колб до подарка.'}
           </p>
 
           {error && (
@@ -315,19 +307,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 : 'Зарегистрироваться'}
             </button>
           </form>
-
-          {mode === 'login' && (
-            <div className="mt-6 pt-5 border-t border-[#E4DAC7] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12px] text-[#7D6352]">
-              <span>Демо-аккаунт: {DEMO_CREDENTIALS.email} / {DEMO_CREDENTIALS.password}</span>
-              <button
-                type="button"
-                onClick={fillDemo}
-                className="text-[#3B2113] font-medium underline underline-offset-4 hover:text-[#613C27] cursor-pointer text-left sm:text-right whitespace-nowrap shrink-0"
-              >
-                Подставить данные
-              </button>
-            </div>
-          )}
         </div>
       </div>
     </div>

@@ -3,7 +3,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
-  Copy,
+  Gift,
   Heart,
   LogOut,
   MapPin,
@@ -25,7 +25,10 @@ import {
 } from '../data/perfumes';
 import {
   changeUserPassword,
+  claimGiftForUser,
+  countPurchasedBottles,
   deleteUserAddress,
+  getFlaconProgress,
   saveUserAddress,
   setDefaultUserAddress,
   updateUserPreferences,
@@ -40,6 +43,8 @@ import {
   UserProfile,
   VolumeMl,
 } from '../types';
+import { FlaconRow } from './FlaconRow';
+import { GiftPickerModal } from './GiftPickerModal';
 import { SafeImage } from './SafeImage';
 
 export type AccountTab = 'profile' | 'orders' | 'wishlist' | 'addresses';
@@ -114,7 +119,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
   const [addrComment, setAddrComment] = useState('');
   const [addrDefault, setAddrDefault] = useState(true);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
-  const [promoCopied, setPromoCopied] = useState(false);
+  const [giftPickerOpen, setGiftPickerOpen] = useState(false);
 
   useEffect(() => {
     setName(user.name);
@@ -126,6 +131,16 @@ export const AccountView: React.FC<AccountViewProps> = ({
   }, [user.id]);
 
   const wishlistPerfumes = perfumes.filter((p) => user.wishlist.includes(p.id));
+  const flaconProgress = getFlaconProgress(
+    countPurchasedBottles(user.orders),
+    user.orders,
+    user.giftClaims || []
+  );
+  const formatVialWord = (n: number) => {
+    if (n === 1) return 'колба';
+    if (n >= 2 && n <= 4) return 'колбы';
+    return 'колб';
+  };
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -284,37 +299,56 @@ export const AccountView: React.FC<AccountViewProps> = ({
             </p>
           </div>
 
-          {/* Loyalty Bonus Strip */}
-          <div className="bg-[#3B2113] text-[#EAE7D1] rounded-xl px-4 py-3.5 sm:px-6 sm:py-4">
-            <div className="flex items-center justify-between gap-4 sm:gap-8">
+          {/* Loyalty 6-Flacon Strip */}
+          <div className="bg-[#3B2113] text-[#EAE7D1] rounded-xl px-4 py-4 sm:px-6 sm:py-5 space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
               <div>
                 <div className="text-[11px] sm:text-[12px] text-[#CBBFA8]">Клуб RIMARI</div>
-                <div className="font-serif text-[17px] sm:text-[20px] font-medium text-[#FAF8F3]">
-                  Привилегированный статус
+                <div className="font-serif text-[18px] sm:text-[20px] font-medium text-[#FAF8F3]">
+                  Коллекция 6 колб
                 </div>
+                <p className="mt-1 text-[12px] text-[#DFD5BE] tabular-nums">
+                  {flaconProgress.unclaimedGiftsCount > 0
+                    ? 'Все 6 колб закрашены — выберите 2 аромата по 10 мл!'
+                    : flaconProgress.filledFlacons === 6
+                      ? 'Все 6 колб заполнены — подарок 20 мл оформлен'
+                      : `Ещё ${flaconProgress.remainingToGift} ${formatVialWord(flaconProgress.remainingToGift)} до подарка 20 мл`}
+                </p>
               </div>
-              <div className="pl-4 sm:pl-6 border-l border-[#593724] shrink-0">
-                <div className="text-[11px] sm:text-[12px] text-[#CBBFA8]">Бонусный баланс</div>
-                <div className="text-[19px] sm:text-[22px] font-semibold text-[#FAF8F3] tabular-nums">
-                  {formatPriceRub(user.bonusPoints)}
-                </div>
+              <div className="sm:pl-5 sm:border-l sm:border-[#593724] shrink-0">
+                <FlaconRow
+                  filledCount={flaconProgress.filledFlacons}
+                  variant="dark"
+                  size="md"
+                />
               </div>
             </div>
 
-            <div className="mt-3 pt-3 border-t border-[#593724] flex items-center justify-between gap-3">
-              <span className="text-[12px] text-[#CBBFA8]">
-                Личный промокод и начисления 10%
+            <div className="pt-3 border-t border-[#593724] flex flex-wrap items-center justify-between gap-3">
+              <span className="text-[12px] text-[#CBBFA8] tabular-nums">
+                {flaconProgress.totalGiftsEarned > 0
+                  ? `Подарков по 20 мл: ${flaconProgress.totalGiftsEarned} · Флаконов куплено: ${flaconProgress.totalBottles}`
+                  : 'В подарок 20 мл духов (2 колбы по 10 мл на выбор)'}
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setPromoCopied(false);
-                  setStatusModalOpen(true);
-                }}
-                className="px-3.5 py-1.5 text-[12px] font-medium bg-[#EAE7D1] text-[#2D1A10] hover:bg-[#FAF8F3] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Подробнее
-              </button>
+              <div className="flex items-center gap-2 ml-auto">
+                {flaconProgress.unclaimedGiftsCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setGiftPickerOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold bg-[#D9B166] text-[#2D1A10] hover:bg-[#E7C37E] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Gift className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Выбрать подарок (20 мл)</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setStatusModalOpen(true)}
+                  className="px-3.5 py-1.5 text-[12px] font-medium bg-[#EAE7D1] text-[#2D1A10] hover:bg-[#FAF8F3] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Подробнее
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -764,6 +798,19 @@ export const AccountView: React.FC<AccountViewProps> = ({
                               {order.deliveryMethod} · {order.shippingAddress}
                             </div>
                             <div>Оплата: {order.paymentMethod}</div>
+                            {(order.giftMlEarned || 0) > 0 && (
+                              <div className="font-medium text-[#3B2113] tabular-nums">
+                                Подарок по акции 6 колб: +{order.giftMlEarned} мл духов
+                                {order.giftVialsChosen && order.giftVialsChosen.length > 0 && (
+                                  <span className="font-normal text-[#5D4435]">
+                                    {' '}
+                                    ({order.giftVialsChosen
+                                      .map((v) => `${v.name} 10 мл`)
+                                      .join(' + ')})
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
 
                           <button
@@ -1101,7 +1148,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
         </div>
       </div>
 
-      {/* Privileged Status & Personal Promo Code Modal */}
+      {/* 6-Flacon Program Details Modal */}
       {statusModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#24130A]/60 backdrop-blur-[2px] p-4 overflow-y-auto"
@@ -1121,7 +1168,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
                   id="privileged-status-title"
                   className="font-serif text-[24px] font-medium text-[#FAF8F3] leading-tight"
                 >
-                  Привилегированный статус
+                  Коллекция 6 колб — подарок 20 мл
                 </h2>
               </div>
               <button
@@ -1135,82 +1182,95 @@ export const AccountView: React.FC<AccountViewProps> = ({
             </div>
 
             <div className="p-6 space-y-5">
-              {/* Balance Overview */}
-              <div className="bg-[#FAF8F3] border border-[#E2D9C8] rounded-lg p-4 flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-[12px] text-[#7D6352]">Доступный баланс</div>
-                  <div className="text-[24px] font-semibold text-[#2D1A10] tabular-nums">
-                    {formatPriceRub(user.bonusPoints)}
-                  </div>
-                </div>
-                {(user.referralCount || 0) > 0 && (
-                  <div className="text-right text-[12px] text-[#6D5445] tabular-nums">
-                    <div>Покупок по коду: {user.referralCount}</div>
-                    <div className="font-medium text-[#3B2113]">
-                      Начислено: {formatPriceRub(user.referralEarnings || 0)}
+              {/* 6-Flacon Progress Overview */}
+              <div className="bg-[#FAF8F3] border border-[#E2D9C8] rounded-lg p-4 space-y-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-[12px] text-[#7D6352]">Прогресс коллекции</div>
+                    <div className="text-[18px] font-semibold text-[#2D1A10] tabular-nums">
+                      {flaconProgress.filledFlacons} из 6 колб
                     </div>
                   </div>
-                )}
-              </div>
-
-              {/* Personal Generated Promo Code */}
-              <div className="bg-[#EFE9DC]/80 border border-[#DDD3C0] rounded-lg p-4 space-y-2.5">
-                <div className="text-[12px] font-semibold text-[#3B2113]">
-                  Ваш персональный промокод
+                  <div className="text-right text-[12px] text-[#6D5445] tabular-nums">
+                    <div>Куплено флаконов: {flaconProgress.totalBottles}</div>
+                    <div className="font-medium text-[#3B2113]">
+                      Подарков: {flaconProgress.totalGiftsEarned} × 20 мл
+                    </div>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between gap-3 bg-[#FAF8F3] border border-[#D8CCB8] rounded-md px-3.5 py-2.5">
-                  <span className="font-mono text-[18px] font-semibold tracking-[0.06em] text-[#2D1A10] select-all">
-                    {user.referralPromoCode || 'RIMARI-USER'}
-                  </span>
+                <FlaconRow
+                  filledCount={flaconProgress.filledFlacons}
+                  variant="light"
+                  size="md"
+                />
+                <p className="text-[12px] text-[#5D4435] tabular-nums">
+                  {flaconProgress.unclaimedGiftsCount > 0
+                    ? `Доступен выбор подарка (${flaconProgress.unclaimedGiftsCount}): 2 колбы по 10 мл любых духов на выбор!`
+                    : flaconProgress.filledFlacons === 6
+                      ? 'Все 6 колб заполнены — подарок 20 мл уже выбран.'
+                      : `Осталось ещё ${flaconProgress.remainingToGift} ${formatVialWord(flaconProgress.remainingToGift)} до подарка 20 мл (2 × 10 мл)`}
+                </p>
+                {flaconProgress.unclaimedGiftsCount > 0 && (
                   <button
                     type="button"
                     onClick={() => {
-                      const code = user.referralPromoCode || '';
-                      if (code && navigator.clipboard) {
-                        navigator.clipboard.writeText(code).catch(() => {});
-                      }
-                      setPromoCopied(true);
-                      window.setTimeout(() => setPromoCopied(false), 2000);
+                      setStatusModalOpen(false);
+                      setGiftPickerOpen(true);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium bg-[#3B2113] text-[#FAF8F3] hover:bg-[#4E2E1C] rounded transition-colors cursor-pointer shrink-0"
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-[13px] font-medium bg-[#3B2113] text-[#FAF8F3] hover:bg-[#4E2E1C] rounded-md transition-colors cursor-pointer"
                   >
-                    {promoCopied ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Скопировано</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Копировать</span>
-                      </>
-                    )}
+                    <Gift className="w-4 h-4" aria-hidden="true" />
+                    <span>Выбрать 2 аромата по 10 мл в подарок</span>
                   </button>
-                </div>
+                )}
               </div>
+
+              {/* Claimed Gift Claims List */}
+              {(user.giftClaims || []).length > 0 && (
+                <div className="bg-[#EFE9DC]/70 border border-[#DDD3C0] rounded-lg p-4 space-y-2.5">
+                  <div className="text-[12px] font-semibold text-[#3B2113]">
+                    Ваши выбранные подарки (20 мл)
+                  </div>
+                  <div className="space-y-2">
+                    {(user.giftClaims || []).map((claim) => (
+                      <div
+                        key={claim.id}
+                        className="p-2.5 bg-[#FAF8F3] border border-[#E2D9C8] rounded text-[12px] flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-medium text-[#2D1A10] truncate">
+                            {claim.vials.map((v) => `${v.name} (10 мл)`).join(' + ')}
+                          </div>
+                          <div className="text-[#7D6352]">{claim.createdAt}</div>
+                        </div>
+                        <span className="font-medium text-[#3B2113] shrink-0">
+                          {claim.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Instructions */}
               <div className="space-y-2.5">
                 <h3 className="font-serif text-[20px] font-medium text-[#2D1A10]">
-                  Инструкция и условия
+                  Как работает программа 6 колб
                 </h3>
                 <ol className="space-y-2 text-[13px] leading-[1.55] text-[#4E382B] list-decimal pl-4">
                   <li>
-                    <span className="font-medium text-[#2D1A10]">Индивидуальный промокод:</span>{' '}
-                    система автоматически генерирует этот код отдельно для каждого пользователя при регистрации.
+                    <span className="font-medium text-[#2D1A10]">1 флакон = 1 закрашенная колба:</span>{' '}
+                    при покупке любых духов любого объёма закрашивается одна прозрачная колба в вашем профиле.
                   </li>
                   <li>
-                    <span className="font-medium text-[#2D1A10]">10% от каждой покупки друзей:</span>{' '}
-                    если другой покупатель укажет ваш промокод в корзине при оформлении заказа, после перевода заказа в статус <strong>«Доставлен»</strong> на ваш баланс автоматически поступит <strong>10% от стоимости покупки</strong>.
+                    <span className="font-medium text-[#2D1A10]">Подарок 20 мл духов:</span>{' '}
+                    когда закрашены все 6 колб (сразу 6 флаконов или постепенно, например 3 сейчас и 3 позже), вы получаете <strong>20 мл духов в подарок (2 колбы по 10 мл, любых духов на выбор)</strong>.
                   </li>
                   <li>
-                    <span className="font-medium text-[#2D1A10]">Оплата духов с баланса:</span>{' '}
-                    полученные средства можно потратить при покупке любых духов на сайте — отметьте списание с баланса в корзине перед оформлением заказа.
+                    <span className="font-medium text-[#2D1A10]">Выбор с сайта:</span>{' '}
+                    после заполнения 6 колб откроется кнопка выбора — укажите любые 2 аромата с сайта по 10 мл для вашего подарка.
                   </li>
                 </ol>
-                <p className="text-[12px] text-[#7D6352] pt-1">
-                  Начисление действует только когда промокод применяет другой человек; собственный промокод к своему заказу применить нельзя.
-                </p>
               </div>
 
               <button
@@ -1223,6 +1283,24 @@ export const AccountView: React.FC<AccountViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {giftPickerOpen && (
+        <GiftPickerModal
+          isOpen={giftPickerOpen}
+          perfumes={perfumes}
+          requiredVialsCount={2}
+          onClose={() => setGiftPickerOpen(false)}
+          onConfirm={(vials) => {
+            if (vials.length >= 2) {
+              const updated = claimGiftForUser(user.id, [vials[0], vials[1]]);
+              if (updated) {
+                onUserUpdated(updated);
+              }
+            }
+            setGiftPickerOpen(false);
+          }}
+        />
       )}
     </main>
   );

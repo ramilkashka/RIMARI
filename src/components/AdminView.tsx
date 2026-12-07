@@ -36,8 +36,11 @@ import {
 } from '../data/perfumes';
 import {
   AdminOrderRow,
+  countPurchasedBottles,
   getAllOrdersForAdmin,
   getAllRegisteredUsersForAdmin,
+  getFlaconProgress,
+  toggleGiftClaimStatusAdmin,
   updateOrderStatusAdmin,
 } from '../services/authService';
 import { resizeImageFileToDataUrl } from '../services/siteContentService';
@@ -2036,7 +2039,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-[12px] font-semibold text-[#3B2113] mb-1.5">
-                        Телефон
+                        Телефон 1
                       </label>
                       <input
                         type="text"
@@ -2050,10 +2053,30 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             },
                           })
                         }
-                        className="w-full px-3.5 py-2.5 text-[14px] bg-[#F6F2EA] border border-[#DDD3C0] rounded-md"
+                        className="w-full px-3.5 py-2.5 text-[14px] bg-[#F6F2EA] border border-[#DDD3C0] rounded-md tabular-nums"
                       />
                     </div>
                     <div>
+                      <label className="block text-[12px] font-semibold text-[#3B2113] mb-1.5">
+                        Телефон 2
+                      </label>
+                      <input
+                        type="text"
+                        value={draftContent.footer.secondaryPhone || ''}
+                        onChange={(e) =>
+                          setDraftContent({
+                            ...draftContent,
+                            footer: {
+                              ...draftContent.footer,
+                              secondaryPhone: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder="+998 20 011-88-98"
+                        className="w-full px-3.5 py-2.5 text-[14px] bg-[#F6F2EA] border border-[#DDD3C0] rounded-md tabular-nums"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
                       <label className="block text-[12px] font-semibold text-[#3B2113] mb-1.5">
                         Строка копирайта
                       </label>
@@ -2314,18 +2337,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         Доставка: {order.deliveryMethod} · {order.shippingAddress} ·{' '}
                         {order.recipientPhone}
                       </div>
-                      {order.referralPromoCodeUsed && (
-                        <div className="text-[12px] text-[#6D5445]">
-                          Промокод друга:{' '}
-                          <span className="font-mono font-medium text-[#3B2113]">
-                            {order.referralPromoCodeUsed}
-                          </span>{' '}
-                          ·{' '}
-                          {order.referralRewardCredited
-                            ? 'Бонус 10% начислен владельцу'
-                            : order.status === 'Отменён'
-                              ? 'Заказ отменён — бонус не начисляется'
-                              : 'Бонус 10% начислится после статуса «Доставлен»'}
+                      {(order.giftMlEarned || 0) > 0 && (
+                        <div className="text-[12px] font-medium text-[#3B2113] tabular-nums">
+                          Подарок по акции 6 колб: +{order.giftMlEarned} мл духов
+                          {order.giftVialsChosen && order.giftVialsChosen.length > 0 && (
+                            <span className="font-normal text-[#5D4435]">
+                              {' '}
+                              ({order.giftVialsChosen
+                                .map((v) => `${v.name} 10 мл`)
+                                .join(' + ')})
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2373,12 +2395,24 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       {selectedUser.email}
                     </p>
                   </div>
-                  <div className="md:text-right border-t md:border-t-0 md:border-l border-[#593724] pt-4 md:pt-0 md:pl-8 shrink-0">
-                    <div className="text-[12px] text-[#CBBFA8]">Бонусный баланс</div>
-                    <div className="text-[22px] font-semibold text-[#FAF8F3] tabular-nums">
-                      {formatPriceRub(selectedUser.bonusPoints)}
-                    </div>
-                  </div>
+                  {(() => {
+                    const userFlacons = getFlaconProgress(
+                      countPurchasedBottles(selectedUser.orders),
+                      selectedUser.orders,
+                      selectedUser.giftClaims || []
+                    );
+                    return (
+                      <div className="md:text-right border-t md:border-t-0 md:border-l border-[#593724] pt-4 md:pt-0 md:pl-8 shrink-0">
+                        <div className="text-[12px] text-[#CBBFA8]">Коллекция колб</div>
+                        <div className="text-[22px] font-semibold text-[#FAF8F3] tabular-nums">
+                          {userFlacons.filledFlacons} / 6
+                        </div>
+                        <div className="text-[12px] text-[#DFD5BE] tabular-nums">
+                          Подарков: {userFlacons.totalGiftsEarned} ({userFlacons.totalGiftMl} мл)
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -2528,131 +2562,75 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   </div>
                 </div>
 
-                {/* Referral Program Stats & Invited Buyers */}
+                {/* Claimed 20 ml Gifts Section */}
                 {(() => {
-                  const referralRecords = selectedUser.referrals || [];
-                  const uniqueReferralPeople = new Set(
-                    referralRecords.map(
-                      (r) => r.buyerUserId || r.buyerEmail || r.buyerName
-                    )
-                  ).size;
+                  const claims = selectedUser.giftClaims || [];
+                  const orderGifts = selectedUser.orders.filter(
+                    (o) => (o.giftVialsChosen?.length || 0) > 0
+                  );
 
                   return (
                     <div className="bg-[#FAF8F3] border border-[#E2D9C8] rounded-xl p-6 space-y-4">
-                      <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#EAE2D2]">
-                        <div>
-                          <h3 className="font-serif text-[22px] font-medium text-[#2D1A10]">
-                            Привлечённые покупки по промокоду
-                          </h3>
-                          <p className="text-[13px] text-[#6D5445] mt-1">
-                            Персональный промокод клиента:{' '}
-                            <span className="font-mono font-semibold text-[#3B2113]">
-                              {selectedUser.referralPromoCode || 'Не присвоен'}
-                            </span>
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-6 text-[13px] tabular-nums">
-                          <div>
-                            <span className="block text-[11px] text-[#7D6352]">
-                              Привлечено к успешной покупке
-                            </span>
-                            <span className="text-[16px] font-semibold text-[#2D1A10]">
-                              {uniqueReferralPeople} чел. ({referralRecords.length} зак.)
-                            </span>
-                          </div>
-                          <div>
-                            <span className="block text-[11px] text-[#7D6352]">
-                              Начислено по промокоду
-                            </span>
-                            <span className="text-[16px] font-semibold text-[#3B2113]">
-                              {formatPriceRub(selectedUser.referralEarnings || 0)}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {referralRecords.length === 0 ? (
+                      <h3 className="font-serif text-[22px] font-medium text-[#2D1A10]">
+                        Выбранные подарки 20 мл (2 × 10 мл)
+                      </h3>
+                      {claims.length === 0 && orderGifts.length === 0 ? (
                         <p className="text-[14px] text-[#7D6352]">
-                          По промокоду этого клиента ещё не было доставленных покупок.
+                          Клиент ещё не выбирал подарочные ароматы.
                         </p>
                       ) : (
-                        <div className="space-y-2.5">
-                          <p className="text-[12px] text-[#7A6050]">
-                            Нажмите на покупателя, чтобы открыть его профиль:
-                          </p>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            {referralRecords.map((ref) => {
-                              const buyerExists =
-                                Boolean(ref.buyerUserId) &&
-                                registeredUsers.some((u) => u.id === ref.buyerUserId);
-
-                              if (buyerExists && ref.buyerUserId) {
-                                return (
-                                  <button
-                                    key={ref.id}
-                                    type="button"
-                                    onClick={() => {
-                                      setRegisteredUsers(getAllRegisteredUsersForAdmin());
-                                      setSelectedUserId(ref.buyerUserId);
-                                    }}
-                                    className="text-left p-4 bg-[#F6F2EA] border border-[#E2D9C8] hover:border-[#8C6D58] rounded-lg transition-colors space-y-1.5 cursor-pointer"
-                                  >
-                                    <div className="flex items-start justify-between gap-2">
-                                      <div>
-                                        <div className="text-[14px] font-semibold text-[#2D1A10]">
-                                          {ref.buyerName}
-                                        </div>
-                                        <div className="text-[12px] text-[#6D5445] break-all">
-                                          {ref.buyerEmail}
-                                        </div>
-                                      </div>
-                                      <span className="text-[12px] font-medium text-[#3B2113] shrink-0">
-                                        Открыть профиль →
-                                      </span>
-                                    </div>
-                                    <div className="pt-1.5 border-t border-[#E6DEC9] flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#5D4435] tabular-nums">
-                                      <span>
-                                        Заказ #{ref.orderId} · {ref.orderDate}
-                                      </span>
-                                      <span className="font-semibold text-[#3B2113]">
-                                        Покупка {formatPriceRub(ref.purchaseAmount)} · +{formatPriceRub(ref.rewardAmount)}
-                                      </span>
-                                    </div>
-                                  </button>
-                                );
-                              }
-
-                              return (
-                                <div
-                                  key={ref.id}
-                                  className="p-4 bg-[#F6F2EA] border border-[#E2D9C8] rounded-lg space-y-1.5"
-                                >
-                                  <div className="flex items-start justify-between gap-2">
-                                    <div>
-                                      <div className="text-[14px] font-semibold text-[#2D1A10]">
-                                        {ref.buyerName}
-                                      </div>
-                                      <div className="text-[12px] text-[#6D5445] break-all">
-                                        {ref.buyerEmail}
-                                      </div>
-                                    </div>
-                                    <span className="text-[11px] text-[#7D6352] shrink-0">
-                                      Гостевой заказ
-                                    </span>
-                                  </div>
-                                  <div className="pt-1.5 border-t border-[#E6DEC9] flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#5D4435] tabular-nums">
-                                    <span>
-                                      Заказ #{ref.orderId} · {ref.orderDate}
-                                    </span>
-                                    <span className="font-semibold text-[#3B2113]">
-                                      Покупка {formatPriceRub(ref.purchaseAmount)} · +{formatPriceRub(ref.rewardAmount)}
-                                    </span>
-                                  </div>
+                        <div className="space-y-3">
+                          {claims.map((claim) => (
+                            <div
+                              key={claim.id}
+                              className="p-4 bg-[#F6F2EA] border border-[#E2D9C8] rounded-lg flex flex-wrap items-center justify-between gap-3 text-[13px]"
+                            >
+                              <div>
+                                <div className="font-semibold text-[#2D1A10]">
+                                  {claim.vials.map((v) => `${v.name} (10 мл)`).join(' + ')}
                                 </div>
-                              );
-                            })}
-                          </div>
+                                <div className="text-[12px] text-[#7A6050]">
+                                  Оформлен из профиля · {claim.createdAt}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  toggleGiftClaimStatusAdmin(selectedUser.id, claim.id);
+                                  setRegisteredUsers(getAllRegisteredUsersForAdmin());
+                                  onOrdersUpdated?.();
+                                }}
+                                className={`px-3 py-1.5 text-[12px] font-medium rounded-md border cursor-pointer ${
+                                  claim.status === 'Выдан'
+                                    ? 'bg-[#E9EFE4] border-[#C5D5B9] text-[#2B4D21]'
+                                    : 'bg-[#EFE9DC] border-[#D8CEB8] text-[#2D1A10]'
+                                }`}
+                              >
+                                {claim.status}
+                              </button>
+                            </div>
+                          ))}
+
+                          {orderGifts.map((order) => (
+                            <div
+                              key={`og-${order.id}`}
+                              className="p-4 bg-[#F6F2EA] border border-[#E2D9C8] rounded-lg flex flex-wrap items-center justify-between gap-3 text-[13px]"
+                            >
+                              <div>
+                                <div className="font-semibold text-[#2D1A10]">
+                                  {(order.giftVialsChosen || [])
+                                    .map((v) => `${v.name} (10 мл)`)
+                                    .join(' + ')}
+                                </div>
+                                <div className="text-[12px] text-[#7A6050]">
+                                  К заказу #{order.id} · {order.createdAt}
+                                </div>
+                              </div>
+                              <span className="text-[12px] font-medium text-[#3B2113]">
+                                {order.status}
+                              </span>
+                            </div>
+                          ))}
                         </div>
                       )}
                     </div>
@@ -2754,11 +2732,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {filteredUsers.map((client) => {
-                      const uniqueReferred = new Set(
-                        (client.referrals || []).map(
-                          (r) => r.buyerUserId || r.buyerEmail || r.buyerName
-                        )
-                      ).size;
+                      const progress = getFlaconProgress(
+                        countPurchasedBottles(client.orders),
+                        client.orders,
+                        client.giftClaims || []
+                      );
 
                       return (
                         <button
@@ -2800,7 +2778,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
                           <div className="pt-3 border-t border-[#EAE2D2] flex flex-wrap items-center justify-between gap-3 text-[12px] text-[#6D5445] w-full tabular-nums">
                             <span>
-                              Заказов: {client.orders.length} · Привлечено: {uniqueReferred} чел. · Избранное: {client.wishlist.length}
+                              Заказов: {client.orders.length} · Колбы: {progress.filledFlacons}/6 · Подарков: {progress.totalGiftsEarned}
                             </span>
                             <span className="font-medium text-[#3B2113]">
                               Открыть профиль →

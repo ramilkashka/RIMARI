@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   Heart,
   RotateCcw,
   Search,
@@ -47,6 +49,8 @@ interface CatalogSectionProps {
   onToggleWishlist: (perfumeId: string) => void;
 }
 
+const ITEMS_PER_PAGE = 10;
+
 export const CatalogSection: React.FC<CatalogSectionProps> = ({
   perfumes,
   filters,
@@ -63,6 +67,17 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [selectedVolumes, setSelectedVolumes] = useState<Record<string, VolumeMl>>({});
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const collectionRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filters]);
+
+  const inStockPerfumes = useMemo(
+    () => perfumes.filter((p) => p.inStock && p.volumes.some((v) => v.inStock)),
+    [perfumes]
+  );
 
   const toggleArrayValue = <T,>(list: T[], value: T): T[] =>
     list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
@@ -94,7 +109,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
   const filteredPerfumes = useMemo(() => {
     const q = filters.search.trim().toLowerCase();
 
-    const list = perfumes.filter((p) => {
+    const list = inStockPerfumes.filter((p) => {
       if (q) {
         const haystack = [
           p.name,
@@ -162,13 +177,6 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
         }
       }
 
-      if (
-        filters.onlyInStock &&
-        (!p.inStock || !p.volumes.some((v) => v.inStock))
-      ) {
-        return false;
-      }
-
       if (filters.onlyNew && !p.isNew) {
         return false;
       }
@@ -201,7 +209,39 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
     }
 
     return sorted;
-  }, [perfumes, filters]);
+  }, [inStockPerfumes, filters]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredPerfumes.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedPerfumes = useMemo(() => {
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
+    return filteredPerfumes.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredPerfumes, safePage]);
+
+  const pageNumbers = useMemo<(number | 'ellipsis')[]>(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages: (number | 'ellipsis')[] = [1];
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    if (start > 2) pages.push('ellipsis');
+    for (let i = start; i <= end; i += 1) pages.push(i);
+    if (end < totalPages - 1) pages.push('ellipsis');
+    pages.push(totalPages);
+    return pages;
+  }, [totalPages, safePage]);
+
+  const handlePageChange = (page: number) => {
+    const clamped = Math.max(1, Math.min(page, totalPages));
+    if (clamped === safePage) return;
+    setCurrentPage(clamped);
+    const target = collectionRef.current || document.getElementById('collection');
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   const activeFilterTags = useMemo(() => {
     const tags: { key: string; label: string; onRemove: () => void }[] = [];
@@ -305,13 +345,6 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
             minPrice: minCatalogPrice,
             maxPrice: maxCatalogPrice,
           }),
-      });
-    }
-    if (filters.onlyInStock) {
-      tags.push({
-        key: 'stock',
-        label: 'Только в наличии',
-        onRemove: () => onChangeFilters({ ...filters, onlyInStock: false }),
       });
     }
     if (filters.onlyNew) {
@@ -459,7 +492,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
         const brandList = Array.from(
           new Set([
             ...(siteContent.brands || []),
-            ...perfumes.map((p) => (p.brand || '').trim()).filter(Boolean),
+            ...inStockPerfumes.map((p) => (p.brand || '').trim()).filter(Boolean),
           ])
         );
         if (brandList.length === 0) return null;
@@ -471,7 +504,9 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
             <div className="space-y-2">
               {brandList.map((brand) => {
                 const active = filters.brands.includes(brand);
-                const count = perfumes.filter((p) => (p.brand || '').trim() === brand).length;
+                const count = inStockPerfumes.filter(
+                  (p) => (p.brand || '').trim() === brand
+                ).length;
                 return (
                   <label
                     key={brand}
@@ -518,7 +553,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
         <div className="space-y-2">
           {OLFACTORY_FAMILIES.map((family: OlfactoryFamily) => {
             const active = filters.families.includes(family);
-            const count = perfumes.filter((p) => p.family === family).length;
+            const count = inStockPerfumes.filter((p) => p.family === family).length;
             return (
               <label
                 key={family}
@@ -729,17 +764,6 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
       {/* Toggles */}
       <div className="pt-5 border-t border-[#E4DAC7] space-y-2.5">
         <label className="flex items-center justify-between gap-3 py-1 cursor-pointer">
-          <span className="text-[14px] text-[#4E382B]">Только в наличии</span>
-          <input
-            type="checkbox"
-            checked={filters.onlyInStock}
-            onChange={(e) =>
-              onChangeFilters({ ...filters, onlyInStock: e.target.checked })
-            }
-            className="w-4 h-4 rounded-sm accent-[#3B2113] cursor-pointer"
-          />
-        </label>
-        <label className="flex items-center justify-between gap-3 py-1 cursor-pointer">
           <span className="text-[14px] text-[#4E382B]">Только новинки</span>
           <input
             type="checkbox"
@@ -779,7 +803,11 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
   );
 
   return (
-    <section id="collection" className="py-10 sm:py-14 lg:py-20 bg-[#F6F2EA]">
+    <section
+      id="collection"
+      ref={collectionRef}
+      className="py-10 sm:py-14 lg:py-20 bg-[#F6F2EA]"
+    >
       <div className="max-w-[1360px] mx-auto px-4 sm:px-8">
         {/* Section Header + Top Controls */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-6 sm:pb-8 border-b border-[#E2D9C8]">
@@ -869,7 +897,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                 Параметры подбора
               </h3>
               <span className="text-[12px] text-[#7B5E4D] tabular-nums">
-                {filteredPerfumes.length} из {perfumes.length}
+                {filteredPerfumes.length} из {inStockPerfumes.length}
               </span>
             </div>
             {renderFilterSidebarContent()}
@@ -924,9 +952,10 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                 </button>
               </div>
             ) : (
-              /* 2-Column Mobile, 2-Column Tablet, 3-Column Desktop Product Grid */
-              <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-5 lg:gap-7">
-                {filteredPerfumes.map((perfume) => {
+              <>
+                {/* 2-Column Mobile, 2-Column Tablet, 3-Column Desktop Product Grid (max 10 per page) */}
+                <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-5 lg:gap-7">
+                  {paginatedPerfumes.map((perfume) => {
                   const isWishlisted = wishlistIds.includes(perfume.id);
                   const availableVolumes = getAvailableVolumes(perfume);
                   const activeMl = getActiveVolume(perfume);
@@ -1100,7 +1129,71 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                     </article>
                   );
                 })}
-              </div>
+                </div>
+
+                {/* Pagination under product cards */}
+                {totalPages > 1 && (
+                  <nav
+                    aria-label="Страницы каталога"
+                    className="mt-8 sm:mt-10 pt-6 border-t border-[#E2D9C8] flex flex-col sm:flex-row items-center justify-between gap-4"
+                  >
+                    <p className="text-[12px] sm:text-[13px] text-[#7B5E4D] tabular-nums order-2 sm:order-1">
+                      Показано {(safePage - 1) * ITEMS_PER_PAGE + 1}–
+                      {Math.min(safePage * ITEMS_PER_PAGE, filteredPerfumes.length)} из{' '}
+                      {filteredPerfumes.length}
+                    </p>
+
+                    <div className="flex items-center flex-wrap justify-center gap-1.5 order-1 sm:order-2">
+                      <button
+                        type="button"
+                        onClick={() => handlePageChange(safePage - 1)}
+                        disabled={safePage <= 1}
+                        aria-label="Предыдущая страница"
+                        className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] inline-flex items-center justify-center rounded-md border border-[#DDD3C0] bg-[#FAF8F3] text-[#3B2113] hover:border-[#8C6D58] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                      </button>
+
+                      {pageNumbers.map((item, idx) =>
+                        item === 'ellipsis' ? (
+                          <span
+                            key={`ellipsis-${idx}`}
+                            className="px-2 text-[13px] text-[#8E7666] select-none"
+                            aria-hidden="true"
+                          >
+                            …
+                          </span>
+                        ) : (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => handlePageChange(item)}
+                            aria-current={item === safePage ? 'page' : undefined}
+                            aria-label={`Страница ${item}`}
+                            className={`min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] px-3 inline-flex items-center justify-center text-[13px] font-medium tabular-nums rounded-md border transition-colors cursor-pointer ${
+                              item === safePage
+                                ? 'bg-[#3B2113] text-[#FAF8F3] border-[#3B2113]'
+                                : 'bg-[#FAF8F3] text-[#3B2113] border-[#DDD3C0] hover:bg-[#EFE9DC] hover:border-[#8C6D58]'
+                            }`}
+                          >
+                            {item}
+                          </button>
+                        )
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handlePageChange(safePage + 1)}
+                        disabled={safePage >= totalPages}
+                        aria-label="Следующая страница"
+                        className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] inline-flex items-center justify-center rounded-md border border-[#DDD3C0] bg-[#FAF8F3] text-[#3B2113] hover:border-[#8C6D58] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </nav>
+                )}
+              </>
             )}
           </div>
         </div>

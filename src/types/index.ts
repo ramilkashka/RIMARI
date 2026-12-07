@@ -120,6 +120,20 @@ export interface OrderItem {
   image: string;
 }
 
+export interface GiftVialItem {
+  perfumeId: string;
+  name: string;
+  volumeMl: 10;
+  image: string;
+}
+
+export interface GiftClaim {
+  id: string;
+  createdAt: string;
+  vials: [GiftVialItem, GiftVialItem];
+  status: 'Ожидает отправки' | 'Выдан';
+}
+
 export interface Order {
   id: string;
   createdAt: string;
@@ -127,7 +141,6 @@ export interface Order {
   items: OrderItem[];
   subtotal: number;
   discount: number;
-  bonusUsed: number;
   shippingCost: number;
   total: number;
   deliveryMethod: string;
@@ -135,10 +148,8 @@ export interface Order {
   shippingAddress: string;
   recipientName: string;
   recipientPhone: string;
-  pendingBonus?: number;
-  bonusCredited?: boolean;
-  referralPromoCodeUsed?: string;
-  referralRewardCredited?: boolean;
+  giftMlEarned?: number;
+  giftVialsChosen?: GiftVialItem[];
 }
 
 export interface OlfactoryPreferences {
@@ -149,18 +160,6 @@ export interface OlfactoryPreferences {
 
 export type UserRole = 'customer' | 'admin';
 
-export interface ReferralPurchaseRecord {
-  id: string;
-  orderId: string;
-  buyerUserId: string | null;
-  buyerName: string;
-  buyerEmail: string;
-  orderDate: string;
-  purchaseAmount: number;
-  rewardAmount: number;
-  promoCode: string;
-}
-
 export interface UserProfile {
   id: string;
   email: string;
@@ -169,11 +168,7 @@ export interface UserProfile {
   phone: string;
   birthday: string;
   createdAt: string;
-  bonusPoints: number;
-  referralPromoCode?: string;
-  referralEarnings?: number;
-  referralCount?: number;
-  referrals?: ReferralPurchaseRecord[];
+  giftClaims?: GiftClaim[];
   wishlist: string[];
   addresses: SavedAddress[];
   orders: Order[];
@@ -224,6 +219,7 @@ export interface SiteContent {
     description: string;
     boutiques: string[];
     phone: string;
+    secondaryPhone?: string;
     email: string;
     copyright: string;
     promoHint: string;
